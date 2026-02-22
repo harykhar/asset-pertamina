@@ -17,16 +17,21 @@ class AssetCategoryChart extends ChartWidget
         // Menghitung jumlah aset untuk tiap kategori
         $categories = Category::withCount('assets')->get();
 
-        return [
-            'datasets' => [
-                [
-                    'label' => 'Total Unit',
-                    'data' => $categories->pluck('assets_count')->toArray(),
-                    'backgroundColor' => '#00549B', // Biru Pertamina
-                ],
+        // Di dalam method getData()
+return [
+    'datasets' => [
+        [
+            'label' => 'Total Unit',
+            'data' => $categories->pluck('assets_count')->toArray(),
+            'backgroundColor' => [
+                '#00549B', // Biru
+                '#E21C11', // Merah
+                '#00A651', // Hijau
             ],
-            'labels' => $categories->pluck('name')->toArray(),
-        ];
+        ],
+    ],
+    'labels' => $categories->pluck('name')->toArray(),
+];
     }
 
     protected function getType(): string

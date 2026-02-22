@@ -9,6 +9,9 @@ use Filament\Widgets\StatsOverviewWidget\Stat;
 
 class StatsOverview extends BaseWidget
 {
+    // Properti ini yang bikin dia rapi di urutan kedua setelah ucapan selamat datang
+    protected static ?int $sort = 2;
+
     protected function getStats(): array
     {
         // Hitung data secara realtime untuk validasi dashboard

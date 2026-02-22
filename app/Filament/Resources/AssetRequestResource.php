@@ -4,75 +4,86 @@ namespace App\Filament\Resources;
 
 use App\Filament\Resources\AssetRequestResource\Pages;
 use App\Models\AssetRequest;
-use App\Models\Asset;
-use App\Models\Transaction;
 use Filament\Forms;
 use Filament\Forms\Form;
 use Filament\Resources\Resource;
 use Filament\Tables;
 use Filament\Tables\Table;
-use Filament\Notifications\Notification;
-use Illuminate\Support\Facades\DB;
+use Filament\Tables\Actions\Action;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Auth;
 
 class AssetRequestResource extends Resource
 {
     protected static ?string $model = AssetRequest::class;
-    protected static ?string $navigationIcon = 'heroicon-o-document-text';
-    protected static ?string $navigationLabel = 'Permohonan Pinjam';
-    protected static ?int $navigationSort = 5;
+    protected static ?string $navigationLabel = 'Peminjaman Aset';
+    protected static ?int $navigationSort = 1;
 
     public static function getEloquentQuery(): Builder
     {
-        return parent::getEloquentQuery()
-            ->whereIn('status', ['pending', 'approved']);
+        $user = Auth::user();
+        $query = parent::getEloquentQuery();
+        
+        $query->whereIn('status', ['pending', 'approved']);
+
+        // Filter: Sembunyikan barang yang kategorinya Izin Pinjam-nya OFF
+        $query->whereHas('asset.category', function ($q) {
+            $q->where('can_be_loaned', true);
+        });
+
+        if (!in_array($user->role, ['super_admin', 'admin'])) {
+            $query->where('user_id', $user->id);
+        }
+        
+        return $query;
     }
 
     public static function form(Form $form): Form
     {
         return $form
             ->schema([
-                Forms\Components\Section::make('Buat Permohonan Pinjam Baru')
-                    ->description('Isi data di bawah ini untuk mengajukan peminjaman aset.')
+                Forms\Components\Section::make('Form Pengajuan Pinjam')
                     ->schema([
-                        Forms\Components\Hidden::make('user_id')
-                            ->default(fn () => auth()->id())
+                        Forms\Components\Select::make('user_id')
+                            ->relationship('user', 'name')
+                            ->label('Nama Peminjam')
+                            ->default(Auth::id())
+                            ->disabled(fn () => !in_array(Auth::user()->role, ['super_admin', 'admin']))
+                            ->dehydrated()
                             ->required(),
-                        
-                        // MODIFIKASI: Menampilkan stok dan mematikan pilihan jika stok 0
+
                         Forms\Components\Select::make('asset_id')
-                            ->label('Barang yang Dipinjam')
-                            ->required()
-                            ->searchable()
-                            ->preload()
-                            ->options(function () {
-                                return Asset::all()->mapWithKeys(function ($asset) {
-                                    $label = $asset->stock > 0 
-                                        ? "{$asset->item_name} (Stok: {$asset->stock})" 
-                                        : "{$asset->item_name} (STOK HABIS)";
-                                    
-                                    return [$asset->id => $label];
+                            ->relationship('asset', 'item_name', function (Builder $query) {
+                                return $query->whereHas('category', function ($q) {
+                                    $q->where('can_be_loaned', true);
                                 });
                             })
-                            ->disableOptionWhen(function (string $value): bool {
-                                $asset = Asset::find($value);
-                                return $asset ? $asset->stock <= 0 : false;
-                            }),
+                            ->label('Pilih Barang')
+                            ->searchable()
+                            ->preload()
+                            ->required(),
 
                         Forms\Components\TextInput::make('quantity')
                             ->label('Jumlah')
                             ->numeric()
                             ->default(1)
-                            ->required()
-                            ->minValue(1),
+                            ->required(),
+
+                        Forms\Components\Select::make('status')
+                            ->options([
+                                'pending' => 'Menunggu',
+                                'approved' => 'Dipinjam',
+                                'rejected' => 'Ditolak',
+                                'returned' => 'Kembali',
+                            ])
+                            ->default('pending')
+                            ->label('Status')
+                            ->disabled(fn () => !in_array(Auth::user()->role, ['super_admin', 'admin']))
+                            ->dehydrated(),
 
                         Forms\Components\Textarea::make('reason')
-                            ->label('Alasan Peminjaman')
-                            ->placeholder('Contoh: Untuk keperluan kantor Sanga Sanga')
-                            ->rows(3),
-                        
-                        Forms\Components\Hidden::make('status')
-                            ->default('pending'),
+                            ->label('Alasan')
+                            ->columnSpanFull(),
                     ])->columns(2)
             ]);
     }
@@ -81,92 +92,53 @@ class AssetRequestResource extends Resource
     {
         return $table
             ->columns([
-                Tables\Columns\TextColumn::make('user.name')->label('Pemohon')->searchable(),
+                Tables\Columns\TextColumn::make('user.name')->label('Peminjam'),
                 Tables\Columns\TextColumn::make('asset.item_name')->label('Barang'),
-                Tables\Columns\TextColumn::make('quantity')->label('Jumlah'),
+                Tables\Columns\TextColumn::make('quantity')->label('Qty'),
                 Tables\Columns\TextColumn::make('status')
                     ->badge()
                     ->color(fn (string $state): string => match ($state) {
                         'pending' => 'warning',
-                        'approved' => 'info',
-                        default => 'gray',
+                        'approved' => 'success',
                     })
-                    ->formatStateUsing(fn (string $state): string => $state === 'pending' ? 'Menunggu' : 'Sedang Dipinjam'),
-                Tables\Columns\TextColumn::make('created_at')->label('Tgl Request')->dateTime()->sortable(),
+                    ->formatStateUsing(fn (string $state): string => match ($state) {
+                        'pending' => 'Menunggu',
+                        'approved' => 'Dipinjam',
+                    }),
             ])
             ->actions([
-                Tables\Actions\Action::make('approve')
+                Action::make('setujui')
                     ->label('Setujui')
-                    ->icon('heroicon-o-check-circle')
+                    ->icon('heroicon-m-check-circle')
                     ->color('success')
-                    ->visible(fn ($record) => $record->status === 'pending')
-                    ->requiresConfirmation()
-                    ->action(function ($record) {
-                        $asset = Asset::find($record->asset_id);
+                    ->hidden(fn (AssetRequest $record) => $record->status !== 'pending')
+                    ->visible(fn () => in_array(Auth::user()->role, ['super_admin', 'admin']))
+                    ->action(fn (AssetRequest $record) => $record->update(['status' => 'approved'])),
 
-                        if ($asset->stock < $record->quantity) {
-                            Notification::make()
-                                ->title('Stok Tidak Mencukupi')
-                                ->body("Stok {$asset->item_name} sisa {$asset->stock}. Tidak bisa diproses.")
-                                ->danger()
-                                ->send();
-                            return; 
-                        }
-
-                        DB::transaction(function () use ($record, $asset) {
-                            $record->update(['status' => 'approved']);
-                            $asset->decrement('stock', $record->quantity);
-
-                            Transaction::create([
-                                'asset_id' => $record->asset_id,
-                                'type' => 'out',
-                                'quantity' => $record->quantity,
-                                'transaction_date' => now(),
-                                'recipient_or_sender' => $record->user->name . ' (Peminjaman)',
-                            ]);
-                        });
-
-                        Notification::make()->title('Peminjaman Disetujui')->success()->send();
-                    }),
-
-                Tables\Actions\Action::make('reject')
+                Action::make('tolak')
                     ->label('Tolak')
-                    ->icon('heroicon-o-x-circle')
+                    ->icon('heroicon-m-x-circle')
                     ->color('danger')
-                    ->visible(fn ($record) => $record->status === 'pending')
-                    ->requiresConfirmation()
-                    ->action(function ($record) {
-                        $record->update(['status' => 'rejected']);
-                        Notification::make()->title('Permintaan Ditolak')->warning()->send();
-                    }),
+                    ->hidden(fn (AssetRequest $record) => $record->status !== 'pending')
+                    ->visible(fn () => in_array(Auth::user()->role, ['super_admin', 'admin']))
+                    ->action(fn (AssetRequest $record) => $record->update(['status' => 'rejected'])),
 
-                Tables\Actions\Action::make('returnAsset')
+                Action::make('kembalikan')
                     ->label('Barang Kembali')
-                    ->icon('heroicon-o-arrow-path')
-                    ->color('success')
-                    ->visible(fn ($record) => $record->status === 'approved')
-                    ->requiresConfirmation()
-                    ->action(function ($record) {
-                        DB::transaction(function () use ($record) {
-                            $record->update(['status' => 'returned']);
-                            $asset = Asset::find($record->asset_id);
-                            $asset->increment('stock', $record->quantity);
-
-                            Transaction::create([
-                                'asset_id' => $record->asset_id,
-                                'type' => 'in',
-                                'quantity' => $record->quantity,
-                                'transaction_date' => now(),
-                                'recipient_or_sender' => $record->user->name . ' (Pengembalian)',
-                            ]);
-                        });
-                        Notification::make()->title('Barang Telah Dikembalikan')->success()->send();
-                    }),
-            ]);
+                    ->icon('heroicon-m-arrow-path')
+                    ->color('info')
+                    ->hidden(fn (AssetRequest $record) => $record->status !== 'approved')
+                    ->visible(fn () => in_array(Auth::user()->role, ['super_admin', 'admin']))
+                    ->action(fn (AssetRequest $record) => $record->update(['status' => 'returned'])),
+            ])
+            ->bulkActions([]);
     }
 
     public static function getPages(): array
     {
-        return ['index' => Pages\ListAssetRequests::route('/')];
+        return [
+            'index' => Pages\ListAssetRequests::route('/'),
+            'create' => Pages\CreateAssetRequest::route('/create'),
+        ];
     }
 }

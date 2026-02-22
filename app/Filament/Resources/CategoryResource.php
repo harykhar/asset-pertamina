@@ -3,66 +3,69 @@
 namespace App\Filament\Resources;
 
 use App\Filament\Resources\CategoryResource\Pages;
-use App\Filament\Resources\CategoryResource\RelationManagers;
 use App\Models\Category;
 use Filament\Forms;
 use Filament\Forms\Form;
 use Filament\Resources\Resource;
 use Filament\Tables;
 use Filament\Tables\Table;
-use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\Eloquent\SoftDeletingScope;
 
 class CategoryResource extends Resource
 {
     protected static ?string $model = Category::class;
+    protected static ?string $navigationGroup = 'OFFICE';
+    protected static ?int $navigationSort = 1;
+    protected static ?string $navigationLabel = 'Kategori Barang';
 
-    public static function canViewAny(): bool
+    public static function form(Form $form): Form
     {
-        return in_array(auth()->user()->role, ['super_admin', 'admin']);
+        return $form
+            ->schema([
+                Forms\Components\Section::make('Detail Kategori')
+                    ->schema([
+                        Forms\Components\TextInput::make('name')
+                            ->label('Nama Kategori')
+                            ->required()
+                            ->unique(ignoreRecord: true),
+                        
+                        Forms\Components\Toggle::make('can_be_loaned')
+                            ->label('Bisa Dipinjam?')
+                            ->helperText('Jika aktif, barang dalam kategori ini akan muncul di form peminjaman user.')
+                            ->default(true),
+                    ])
+            ]);
     }
 
-    protected static ?string $navigationGroup = 'OFFICE';
-    protected static ?int $navigationSort = 2;
-
-    public static function form(Form $form): Form {
-    return $form->schema([
-        \Filament\Forms\Components\Card::make()->schema([
-            \Filament\Forms\Components\TextInput::make('name')->required()->label('Nama Kategori'),
-        ])
-    ]);
-}
-
     public static function table(Table $table): Table
-{
-    return $table
-        ->columns([
-            \Filament\Tables\Columns\TextColumn::make('name')
-                ->label('Nama Kategori')
-                ->icon('heroicon-o-tag') // Tambah ikon biar keren
-                ->searchable()
-                ->sortable(),
-            \Filament\Tables\Columns\TextColumn::make('created_at')
-                ->label('Dibuat Pada')
-                ->dateTime('d M Y')
-                ->sortable(),
-        ])
-        ->filters([])
-        ->actions([
-            \Filament\Tables\Actions\EditAction::make(),
-            \Filament\Tables\Actions\DeleteAction::make()
-        ->requiresConfirmation()
-        ->modalHeading('Hapus Kategori?')
-        ->modalDescription('Hati-hati, menghapus kategori ini akan menghapus semua Aset di dalamnya.'),
-        ]);
-}
+    {
+        return $table
+            ->columns([
+                Tables\Columns\TextColumn::make('name')
+                    ->label('Nama Kategori')
+                    ->searchable(),
+
+                // PERBAIKAN DI SINI: Biar kalau OFF muncul icon silang merah
+                Tables\Columns\IconColumn::make('can_be_loaned')
+                    ->label('Izin Pinjam')
+                    ->boolean() // Ini wajib ada biar dia tahu ini true/false
+                    ->trueIcon('heroicon-o-check-circle')
+                    ->falseIcon('heroicon-o-x-circle')
+                    ->trueColor('success')
+                    ->falseColor('danger') // Warna merah kalau OFF
+                    ->sortable(),
+            ])
+            ->actions([
+                Tables\Actions\EditAction::make(),
+                Tables\Actions\DeleteAction::make(),
+            ])
+            ->bulkActions([]);
+    }
 
     public static function getPages(): array
     {
         return [
+            // Sesuai screenshot folder kamu
             'index' => Pages\ManageCategories::route('/'),
         ];
     }
-
-    
 }

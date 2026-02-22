@@ -18,6 +18,7 @@ use Illuminate\Session\Middleware\AuthenticateSession;
 use Illuminate\Session\Middleware\StartSession;
 use Illuminate\View\Middleware\ShareErrorsFromSession;
 use Filament\Enums\ThemeMode;
+use Illuminate\Support\HtmlString;
 
 class AdminPanelProvider extends PanelProvider
 {
@@ -28,10 +29,36 @@ class AdminPanelProvider extends PanelProvider
             ->id('admin')
             ->path('admin')
             ->login()
+            ->registration()
+            ->brandName('IT SANGA SANGA FIELD') 
+            ->brandLogo(asset('images/logo-pertamina.png'))
+            ->brandLogoHeight('5rem')
+            ->favicon(asset('images/favicon-pertamina.png'))
             ->defaultThemeMode(ThemeMode::Dark)
-            ->brandName('IT SANGA SANGA FIELD')
+            
+            ->renderHook(
+                'panels::head.end',
+                fn () => new HtmlString('
+                    <style>
+                        /* Trik Logo Sidebar */
+                        .fi-sidebar-header img { display: none !important; }
+                        .fi-sidebar-header .fi-logo { display: none !important; }
+                        .fi-sidebar-header a::after { 
+                            content: "IT SANGA SANGA FIELD"; 
+                            font-weight: bold; 
+                            font-size: 1.1rem;
+                            color: white;
+                            white-space: nowrap;
+                        }
+                        .fi-simple-layout img { display: block !important; margin: 0 auto; }
+                    </style>
+                '),
+            )
+
             ->colors([
-                'primary' => Color::Blue,
+                'primary' => '#E21C11',
+                'info' => '#00549B',
+                'success' => '#00A651',
                 'danger' => Color::Red,
                 'gray' => Color::Slate,
             ])
@@ -43,9 +70,11 @@ class AdminPanelProvider extends PanelProvider
             ])
             ->discoverWidgets(in: app_path('Filament/Widgets'), for: 'App\\Filament\\Widgets')
             ->widgets([
-                \App\Filament\Widgets\StatsOverview::class,
-                \App\Filament\Widgets\AssetChart::class,
+                /* SUSUNAN WIDGET - URUT DARI ATAS KE BAWAH */
+                \App\Filament\Widgets\GreetingWidget::class, // 1. Selamat Datang (Paling Atas)
+                \App\Filament\Widgets\StatsOverview::class,   // 2. Kotak Statistik
                 \App\Filament\Widgets\AssetCategoryChart::class,
+                \App\Filament\Widgets\AssetActivityChart::class,
             ])
             ->middleware([
                 EncryptCookies::class,

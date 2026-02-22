@@ -2,49 +2,79 @@
 
 namespace App\Filament\Resources;
 
-use App\Filament\Resources\AssetResource\Pages; // Pastikan ini sudah sesuai folder baru
+use App\Filament\Resources\AssetResource\Pages;
 use App\Models\Asset;
 use Filament\Forms;
 use Filament\Forms\Form;
 use Filament\Resources\Resource;
 use Filament\Tables;
 use Filament\Tables\Table;
-
+use Filament\Tables\Filters\SelectFilter;
+use Illuminate\Database\Eloquent\Builder;
 
 class AssetResource extends Resource
 {
     protected static ?string $model = Asset::class;
-    protected static ?string $navigationIcon = 'heroicon-o-cube';
-    protected static ?string $navigationLabel = 'Asset';
+
     protected static ?string $navigationGroup = 'OFFICE';
-    protected static ?int $navigationSort = 1;
+    protected static ?int $navigationSort = 2;
+    protected static ?string $navigationLabel = 'Data Aset IT';
+
+    public static function canViewAny(): bool
+    {
+        return in_array(auth()->user()->role, ['super_admin', 'admin']);
+    }
 
     public static function form(Form $form): Form
     {
-        return $form
-            ->schema([
-                Forms\Components\Section::make('Detail Aset IT')
-                    ->schema([
-                        Forms\Components\TextInput::make('item_name')->required()->label('Nama Barang'),
-                        Forms\Components\Select::make('category_id')->relationship('category', 'name')->required()->label('Kategori'),
-                        Forms\Components\TextInput::make('stock')->numeric()->required()->label('Jumlah Stok'),
-                        Forms\Components\Textarea::make('description')->label('Keterangan'),
-                    ])
-            ]);
+        return $form->schema([
+            Forms\Components\Section::make('Detail Aset')
+                ->schema([
+                    Forms\Components\TextInput::make('item_name')
+                        ->label('Nama Barang')
+                        ->required(),
+                    Forms\Components\Select::make('category_id')
+                        ->relationship('category', 'name')
+                        ->label('Kategori')
+                        ->searchable()
+                        ->preload()
+                        ->required(),
+                    Forms\Components\TextInput::make('stock')
+                        ->label('Stok')
+                        ->numeric()
+                        ->required(),
+                ])->columns(2)
+        ]);
     }
 
     public static function table(Table $table): Table
     {
         return $table
             ->columns([
-                Tables\Columns\TextColumn::make('item_name')->label('Nama Barang')->searchable()->sortable(),
-                Tables\Columns\TextColumn::make('category.name')->label('Kategori'),
-                Tables\Columns\TextColumn::make('stock')->label('Stok')->sortable(),
+                Tables\Columns\TextColumn::make('item_name')
+                    ->label('Nama Barang')
+                    ->searchable()
+                    ->sortable(),
+                Tables\Columns\TextColumn::make('category.name')
+                    ->label('Kategori')
+                    ->sortable(),
+                Tables\Columns\TextColumn::make('stock')
+                    ->label('Stok Tersedia')
+                    ->sortable()
+                    ->alignCenter(),
+            ])
+            ->filters([
+                SelectFilter::make('category_id')
+                    ->relationship('category', 'name')
+                    ->label('Filter Kategori')
+                    ->placeholder('Semua Kategori'),
             ])
             ->actions([
                 Tables\Actions\EditAction::make(),
+                Tables\Actions\DeleteAction::make(),
             ])
-            ->bulkActions([]); 
+            // BULK ACTION DIHAPUS agar kotak centang di kiri hilang
+            ->bulkActions([]);
     }
 
     public static function getPages(): array
