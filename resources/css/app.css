@@ -1,0 +1,10 @@
+/* Memberikan efek sidebar yang lebih gelap dan solid ala Apexify */
+.fi-sidebar {
+    background-color: #0f172a !important; /* Warna Slate 900 */
+}
+
+/* Membuat card dashboard sedikit lebih melengkung dan elegan */
+.fi-wi-stats-overview-stat {
+    border-radius: 12px !important;
+    border: 1px solid rgba(255, 255, 255, 0.05) !important;
+}
