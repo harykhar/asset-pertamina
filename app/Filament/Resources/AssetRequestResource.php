@@ -4,6 +4,7 @@ namespace App\Filament\Resources;
 
 use App\Filament\Resources\AssetRequestResource\Pages;
 use App\Models\AssetRequest;
+use App\Models\Asset;
 use Filament\Forms;
 use Filament\Forms\Form;
 use Filament\Resources\Resource;
@@ -26,7 +27,6 @@ class AssetRequestResource extends Resource
         
         $query->whereIn('status', ['pending', 'approved']);
 
-        // Filter: Sembunyikan barang yang kategorinya Izin Pinjam-nya OFF
         $query->whereHas('asset.category', function ($q) {
             $q->where('can_be_loaned', true);
         });
@@ -53,21 +53,47 @@ class AssetRequestResource extends Resource
                             ->required(),
 
                         Forms\Components\Select::make('asset_id')
-                            ->relationship('asset', 'item_name', function (Builder $query) {
-                                return $query->whereHas('category', function ($q) {
-                                    $q->where('can_be_loaned', true);
-                                });
-                            })
                             ->label('Pilih Barang')
+                            ->options(function () {
+                                return Asset::whereHas('category', function ($q) {
+                                        $q->where('can_be_loaned', true);
+                                    })
+                                    ->get()
+                                    ->mapWithKeys(function ($asset) {
+                                        // Jika stok 0, tambahkan teks agar user tahu itu tidak tersedia
+                                        $label = $asset->stock > 0 
+                                            ? "{$asset->item_name} (Stock: {$asset->stock})" 
+                                            : "{$asset->item_name} (Stock: 0)";
+                                        return [$asset->id => $label];
+                                    });
+                            })
+                            ->disableOptionWhen(function (string $value): bool {
+                                // Menonaktifkan pilihan jika stok asset tersebut adalah 0
+                                $asset = Asset::find($value);
+                                return $asset ? $asset->stock <= 0 : false;
+                            })
                             ->searchable()
                             ->preload()
-                            ->required(),
+                            ->required()
+                            ->reactive()
+                            ->afterStateUpdated(fn ($set) => $set('quantity', 1)),
 
                         Forms\Components\TextInput::make('quantity')
                             ->label('Jumlah')
                             ->numeric()
                             ->default(1)
-                            ->required(),
+                            ->required()
+                            ->rules([
+                                fn (Forms\Get $get) => function (string $attribute, $value, $fail) use ($get) {
+                                    $asset = Asset::find($get('asset_id'));
+                                    if ($asset && $value > $asset->stock) {
+                                        $fail("Stok tidak mencukupi. Sisa stok: {$asset->stock}");
+                                    }
+                                    if ($asset && $asset->stock <= 0) {
+                                        $fail("Barang ini tidak tersedia.");
+                                    }
+                                },
+                            ]),
 
                         Forms\Components\Select::make('status')
                             ->options([
@@ -100,10 +126,14 @@ class AssetRequestResource extends Resource
                     ->color(fn (string $state): string => match ($state) {
                         'pending' => 'warning',
                         'approved' => 'success',
+                        'returned' => 'info',
+                        'rejected' => 'danger',
                     })
                     ->formatStateUsing(fn (string $state): string => match ($state) {
                         'pending' => 'Menunggu',
                         'approved' => 'Dipinjam',
+                        'returned' => 'Kembali',
+                        'rejected' => 'Ditolak',
                     }),
             ])
             ->actions([

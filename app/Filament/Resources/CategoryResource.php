@@ -9,13 +9,24 @@ use Filament\Forms\Form;
 use Filament\Resources\Resource;
 use Filament\Tables;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Auth;
 
 class CategoryResource extends Resource
 {
     protected static ?string $model = Category::class;
+
     protected static ?string $navigationGroup = 'OFFICE';
     protected static ?int $navigationSort = 1;
     protected static ?string $navigationLabel = 'Kategori Barang';
+
+    /**
+     * Membatasi akses menu agar hanya Admin yang bisa melihat
+     */
+    public static function canViewAny(): bool
+    {
+        return in_array(Auth::user()->role, ['super_admin', 'admin']);
+    }
 
     public static function form(Form $form): Form
     {
@@ -29,9 +40,10 @@ class CategoryResource extends Resource
                             ->unique(ignoreRecord: true),
                         
                         Forms\Components\Toggle::make('can_be_loaned')
-                            ->label('Bisa Dipinjam?')
-                            ->helperText('Jika aktif, barang dalam kategori ini akan muncul di form peminjaman user.')
-                            ->default(true),
+                            ->label('Izin Pinjam (Bisa dipinjam user?)')
+                            ->default(true)
+                            ->onColor('success')
+                            ->offColor('danger'),
                     ])
             ]);
     }
@@ -42,29 +54,36 @@ class CategoryResource extends Resource
             ->columns([
                 Tables\Columns\TextColumn::make('name')
                     ->label('Nama Kategori')
-                    ->searchable(),
+                    ->searchable()
+                    ->sortable(),
 
-                // PERBAIKAN DI SINI: Biar kalau OFF muncul icon silang merah
                 Tables\Columns\IconColumn::make('can_be_loaned')
-                    ->label('Izin Pinjam')
-                    ->boolean() // Ini wajib ada biar dia tahu ini true/false
+                    ->label('Bisa Dipinjam')
+                    ->boolean()
                     ->trueIcon('heroicon-o-check-circle')
                     ->falseIcon('heroicon-o-x-circle')
                     ->trueColor('success')
-                    ->falseColor('danger') // Warna merah kalau OFF
-                    ->sortable(),
+                    ->falseColor('danger'),
+
+                Tables\Columns\TextColumn::make('assets_count')
+                    ->label('Jumlah Barang')
+                    ->counts('assets')
+                    ->alignCenter(),
+            ])
+            ->filters([
+                //
             ])
             ->actions([
                 Tables\Actions\EditAction::make(),
                 Tables\Actions\DeleteAction::make(),
             ])
+            // BULK ACTION DIKOSONGKAN agar kotak centang di kiri hilang
             ->bulkActions([]);
     }
 
     public static function getPages(): array
     {
         return [
-            // Sesuai screenshot folder kamu
             'index' => Pages\ManageCategories::route('/'),
         ];
     }

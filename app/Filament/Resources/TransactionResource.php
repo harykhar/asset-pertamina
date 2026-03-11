@@ -27,6 +27,41 @@ class TransactionResource extends Resource
         return in_array(auth()->user()->role, ['super_admin', 'admin']);
     }
 
+    public static function form(Forms\Form $form): Forms\Form
+{
+    return $form
+        ->schema([
+            Forms\Components\Section::make('Input Transaksi Barang')
+                ->schema([
+                    Forms\Components\Select::make('asset_id')
+                        ->relationship('asset', 'item_name')
+                        ->label('Pilih Barang')
+                        ->searchable()
+                        ->preload()
+                        ->required(),
+                    Forms\Components\Select::make('type')
+                        ->label('Tipe Transaksi')
+                        ->options([
+                            'in' => 'Barang Masuk',
+                            'out' => 'Barang Keluar',
+                        ])
+                        ->required(),
+                    Forms\Components\TextInput::make('quantity')
+                        ->label('Jumlah')
+                        ->numeric()
+                        ->required()
+                        ->minValue(1),
+                    Forms\Components\DatePicker::make('transaction_date')
+                        ->label('Tanggal Transaksi')
+                        ->default(now())
+                        ->required(),
+                    Forms\Components\TextInput::make('recipient_or_sender')
+                        ->label('Penerima / Pengirim')
+                        ->placeholder('Contoh: Gudang Pusat / Nama Karyawan'),
+                ])->columns(2)
+        ]);
+}
+
     public static function table(Table $table): Table
     {
         return $table
@@ -106,9 +141,10 @@ class TransactionResource extends Resource
     }
 
     public static function getPages(): array
-    {
-        return [
-            'index' => Pages\ListTransactions::route('/'),
-        ];
-    }
+{
+    return [
+        'index' => Pages\ListTransactions::route('/'),
+        'create' => Pages\CreateTransaction::route('/create'), // Tambahkan baris ini
+    ];
+}
 }
